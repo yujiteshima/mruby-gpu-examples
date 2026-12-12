@@ -134,7 +134,7 @@ The mruby gems compute in float32 on the GPU, and NumPy's FFT in float64, so the
 
 | Device | Largest difference | Root mean square | PNG pixels one entry away |
 |---|---|---|---|
-| Apple M6, MoltenVK (macOS) | 4.3e-05 | 8.5e-06 | 3 of 65536 on frame 0, none on frame 1 |
+| Apple M6, MoltenVK (macOS) | 4.3e-05 | 8.5e-06 | 2 of 65536 on frame 0, none on frame 1 |
 | lavapipe (LLVM 20.1.2, Ubuntu 24.04, arm64) | 4.2e-05 | 8.6e-06 | none |
 | Raspberry Pi 5, V3D | not measured yet | | |
 
@@ -154,16 +154,16 @@ MRUBY=$M PYTHON=$PWD/.venv/bin/python example1/check.sh      # the last line is 
 
 ```
 GPU device: Apple M6 (Vulkan)
-frame   0:  42 dispatches, 2 waits, GPU     0.680 ms, wall    48.831 ms
-frame   1:  42 dispatches, 2 waits, GPU     0.652 ms, wall     8.662 ms
+frame   0:  42 dispatches, 2 waits, GPU     0.691 ms, wall    46.877 ms
+frame   1:  42 dispatches, 2 waits, GPU     0.666 ms, wall     7.425 ms
 ...
-frames 1..99: 42 dispatches a frame; GPU median 0.650 ms; wall median 10.030 ms, min 8.642, max 12.817; 99.7 frames/s
+frames 1..99: 42 dispatches a frame; GPU median 0.673 ms; wall median 7.349 ms, min 6.795, max 7.958; 136.1 frames/s
 dispatch time: GPU time from timestamp queries
 ```
 
 | Device | Dispatches | GPU time a frame | Wall time a frame | First frame |
 |---|---|---|---|---|
-| Apple M6, MoltenVK, recorded frames | 42 | 0.65 ms | 8.4 to 10 ms | 49 ms |
+| Apple M6, MoltenVK, recorded frames | 42 | 0.67 ms | 6.8 to 8.0 ms (median 7.3) | 47 ms |
 | lavapipe in a container on the same Mac (correctness only) | 42 | 6.6 ms | 15 ms | |
 | Raspberry Pi 5, V3D, USB camera | not measured yet | | | |
 
