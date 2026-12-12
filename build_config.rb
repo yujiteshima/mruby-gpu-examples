@@ -10,6 +10,10 @@
 #   MRUBY_GPU_GEMS=/path/to/checkouts MRUBY_CONFIG=... rake
 #
 # A gem that is not in that directory still comes from GitHub.
+#
+# mruby writes build_config.rb.lock next to this file, with the commit of each
+# gem it fetched, and uses those commits again in later builds. Delete that
+# file to build with the newest commits of the main branches. git ignores it.
 
 MRuby::Build.new do |conf|
   macos = RUBY_PLATFORM.include?('darwin')
