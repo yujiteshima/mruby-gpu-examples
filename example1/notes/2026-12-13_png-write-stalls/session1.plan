@@ -16,15 +16,20 @@ sd-off-3    frames=1200 write=trunc  pool=off     out=$SD/lowpass.png
 sd-off-4    frames=1200 write=trunc  pool=off     out=$SD/lowpass.png
 sd-on-4     frames=1200 write=trunc  pool=default out=$SD/lowpass.png
 
-# The PNG in tmpfs; a temporary file and a rename on the SD card; and the
-# system calls of write_png timed apart on the SD card. Each with the pool on
-# and off, and the second half in the reverse order of the first.
+# The PNG in tmpfs; a temporary file and a rename on the SD card; the system
+# calls of write_png timed apart on the SD card; and the file written over
+# without O_TRUNC. Each with the pool on and off, and the second half in the
+# reverse order of the first.
 shm-on-1    frames=1200 write=trunc  pool=default out=$SHM/lowpass.png
 shm-off-1   frames=1200 write=trunc  pool=off     out=$SHM/lowpass.png
 ren-on-1    frames=1200 write=rename pool=default out=$SD/lowpass.png
 ren-off-1   frames=1200 write=rename pool=off     out=$SD/lowpass.png
 split-on-1  frames=1200 write=split  pool=default out=$SD/lowpass.png
 split-off-1 frames=1200 write=split  pool=off     out=$SD/lowpass.png
+inplace-on-1  frames=1200 write=inplace pool=default out=$SD/lowpass.png
+inplace-off-1 frames=1200 write=inplace pool=off     out=$SD/lowpass.png
+inplace-off-2 frames=1200 write=inplace pool=off     out=$SD/lowpass.png
+inplace-on-2  frames=1200 write=inplace pool=default out=$SD/lowpass.png
 split-off-2 frames=1200 write=split  pool=off     out=$SD/lowpass.png
 split-on-2  frames=1200 write=split  pool=default out=$SD/lowpass.png
 ren-off-2   frames=1200 write=rename pool=off     out=$SD/lowpass.png
