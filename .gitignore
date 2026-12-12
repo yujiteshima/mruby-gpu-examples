@@ -11,3 +11,6 @@ __pycache__/
 
 # Written by mruby next to build_config.rb: the commits of the gems it fetched
 /build_config.rb.lock
+
+# Written by mruby next to example1/profile/build_config.rb
+/example1/profile/build_config.rb.lock
