@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """The figures of the report on examples#11, from the logs of matrix.sh.
 
-    python plot.py summary LOGS OUT.png
+    python plot.py summary LOGS [LOGS ...] OUT.png
     python plot.py timeline LOGS NAME OUT.png [--from S] [--to S]
 
-summary: the time each run lost to frames over its median, one dot per run,
-by way of writing, with the pool on (blue circles) and off (orange squares).
+summary: the slowest frame of each run, one dot per run, by way of writing,
+with the pool on (blue circles) and off (orange squares), on a log scale; the
+runs of all the LOGS directories, in their order.
 timeline: one run, or the part of it from S to S seconds after its first
 frame, in three panels that share the time axis: the wall time of each frame,
 Writeback from /proc/meminfo, and the card's write requests in flight. Needs
@@ -42,29 +43,41 @@ def load(logs):
     return [r for r in (analyze.analyze_run(logs, n, 100.0) for n in names) if r]
 
 
-def summary(logs, out):
-    runs = [r for r in load(logs) if r["variant"].endswith(("-on", "-off"))]
+def log_ms_axis(ax, values):
+    """A log axis in ms with plain numbers on its ticks."""
+    ax.set_yscale("log")
+    ticks = [t for t in (5, 10, 20, 30, 50, 100, 200, 500, 1000, 2000, 5000)
+             if min(values) / 1.5 <= t <= max(values) * 1.5]
+    ax.set_yticks(ticks)
+    ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: "%g" % v))
+    ax.yaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
+
+
+def summary(logs_dirs, out):
+    runs = [r for logs in logs_dirs for r in load(logs) if r["variant"].endswith(("-on", "-off"))]
     order = []
     for r in runs:
         b = r["variant"].rsplit("-", 1)[0]
         if b not in order:
             order.append(b)
     labels = {"sd": "write_png\n(as now)", "shm": "write_png\nto tmpfs", "ren": "temporary\nfile, rename",
-              "split": "open, write,\nclose", "inplace": "no O_TRUNC,\nftruncate", "b": "write_png,\nruns back\nto back"}
-    fig, ax = plt.subplots(figsize=(7.0, 3.2), dpi=150)
+              "split": "open, write,\nclose", "inplace": "no O_TRUNC,\nftruncate",
+              "b": "write_png,\nback to back,\n2000 frames"}
+    fig, ax = plt.subplots(figsize=(7.6, 3.5), dpi=150)
     for i, b in enumerate(order):
         for arm, color, marker, dx in (("on", BLUE, "o", -0.12), ("off", ORANGE, "s", 0.12)):
-            ys = [r["excess_s"] for r in runs if r["variant"] == b + "-" + arm]
-            ax.scatter([i + dx] * len(ys), ys, s=22, color=color, marker=marker,
+            ys = [r["max"] for r in runs if r["variant"] == b + "-" + arm]
+            ax.scatter([i + dx] * len(ys), ys, s=26, color=color, marker=marker,
                        edgecolors="white", linewidths=0.8, zorder=3,
                        label=("pool on" if arm == "on" else "pool off") if i == 0 else None)
+    log_ms_axis(ax, [r["max"] for r in runs] + [r["median"] for r in runs])
     ax.set_xticks(range(len(order)))
     ax.set_xticklabels([labels.get(b, b) for b in order])
-    ax.set_ylabel("time lost to slow frames (s)")
+    ax.set_ylabel("slowest frame (ms)")
     ax.set_xlim(-0.6, len(order) - 0.4)
-    ax.set_ylim(bottom=0)
     ax.legend(loc="upper right")
-    ax.set_title("Time over the median, each run of 1200 frames (about 36 s)", fontsize=9, color=TEXT, loc="left")
+    ax.set_title("The slowest frame of each run (1200 frames unless marked); the median frame is 28 to 31 ms",
+                 fontsize=9, color=TEXT, loc="left")
     fig.tight_layout()
     fig.savefig(out)
 
@@ -84,11 +97,7 @@ def timeline(logs, name, out, t_from, t_to):
     fig, axes = plt.subplots(3, 1, figsize=(7.0, 5.0), dpi=150, sharex=True,
                              gridspec_kw={"height_ratios": [2, 1, 1]})
     axes[0].scatter(fx, fy, s=9, color=BLUE, edgecolors="none", zorder=3)
-    axes[0].set_yscale("log")
-    ticks = [t for t in (5, 10, 20, 30, 50, 100, 200, 500, 1000, 2000, 5000) if min(fy) / 1.5 <= t <= max(fy) * 1.5]
-    axes[0].set_yticks(ticks)
-    axes[0].yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: "%g" % v))
-    axes[0].yaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
+    log_ms_axis(axes[0], fy)
     axes[0].set_ylabel("frame (ms)")
     axes[0].set_title("Run %s: each frame, and the card while it ran" % name, fontsize=9, loc="left")
     axes[1].plot(sx, [s["writeback"] for s in ss], color=ORANGE, linewidth=1.2)
@@ -97,7 +106,7 @@ def timeline(logs, name, out, t_from, t_to):
     axes[2].step(sx, [s["in_flight"] for s in ss], where="post", color=AQUA, linewidth=1.2)
     axes[2].set_ylabel("requests\nin flight")
     axes[2].set_ylim(bottom=0)
-    axes[2].set_xlabel("seconds after frame 1")
+    axes[2].set_xlabel("seconds after frame 1 (each frame at the time it started)")
     fig.tight_layout()
     fig.savefig(out)
 
@@ -111,7 +120,7 @@ def main():
     ap.add_argument("--to", dest="t_to", type=float)
     a = ap.parse_args()
     if a.kind == "summary":
-        summary(a.logs, a.rest[0])
+        summary([a.logs] + a.rest[:-1], a.rest[-1])
     else:
         timeline(a.logs, a.rest[0], a.rest[1], a.t_from, a.t_to)
 
