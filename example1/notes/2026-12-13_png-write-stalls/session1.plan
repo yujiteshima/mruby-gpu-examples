@@ -1,0 +1,37 @@
+# Session 1 of examples#11 on the Raspberry Pi 5: 1200 frames a run.
+# matrix.sh runs these in this order. $SD is a directory on the SD card (ext4)
+# and $SHM one in tmpfs (/dev/shm).
+
+# A short run first, which fills Mesa's shader cache; it is not compared.
+warmup      frames=100  write=trunc  pool=default out=$SD/lowpass.png
+
+# The example as it is (write_png truncates lowpass.png and writes it again),
+# the pool on and off, ABBA twice.
+sd-on-1    frames=1200 write=trunc  pool=default out=$SD/lowpass.png
+sd-off-1    frames=1200 write=trunc  pool=off     out=$SD/lowpass.png
+sd-off-2    frames=1200 write=trunc  pool=off     out=$SD/lowpass.png
+sd-on-2     frames=1200 write=trunc  pool=default out=$SD/lowpass.png
+sd-on-3     frames=1200 write=trunc  pool=default out=$SD/lowpass.png
+sd-off-3    frames=1200 write=trunc  pool=off     out=$SD/lowpass.png
+sd-off-4    frames=1200 write=trunc  pool=off     out=$SD/lowpass.png
+sd-on-4     frames=1200 write=trunc  pool=default out=$SD/lowpass.png
+
+# The PNG in tmpfs; a temporary file and a rename on the SD card; and the
+# system calls of write_png timed apart on the SD card. Each with the pool on
+# and off, and the second half in the reverse order of the first.
+shm-on-1    frames=1200 write=trunc  pool=default out=$SHM/lowpass.png
+shm-off-1   frames=1200 write=trunc  pool=off     out=$SHM/lowpass.png
+ren-on-1    frames=1200 write=rename pool=default out=$SD/lowpass.png
+ren-off-1   frames=1200 write=rename pool=off     out=$SD/lowpass.png
+split-on-1  frames=1200 write=split  pool=default out=$SD/lowpass.png
+split-off-1 frames=1200 write=split  pool=off     out=$SD/lowpass.png
+split-off-2 frames=1200 write=split  pool=off     out=$SD/lowpass.png
+split-on-2  frames=1200 write=split  pool=default out=$SD/lowpass.png
+ren-off-2   frames=1200 write=rename pool=off     out=$SD/lowpass.png
+ren-on-2    frames=1200 write=rename pool=default out=$SD/lowpass.png
+shm-off-2   frames=1200 write=trunc  pool=off     out=$SHM/lowpass.png
+shm-on-2    frames=1200 write=trunc  pool=default out=$SHM/lowpass.png
+
+# The example again, to see whether the card changed over the session.
+sd-off-5    frames=1200 write=trunc  pool=off     out=$SD/lowpass.png
+sd-on-5     frames=1200 write=trunc  pool=default out=$SD/lowpass.png
