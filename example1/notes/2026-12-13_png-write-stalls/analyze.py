@@ -347,6 +347,7 @@ def slow_table(runs, slow):
 
 def steps_table(runs):
     names = {"split": ["encode", "open (truncates)", "write", "close"],
+             "inplace": ["encode", "open (no O_TRUNC)", "write", "ftruncate and close"],
              "ren": ["write_png to .tmp", "rename"]}
     for prefix, labels in names.items():
         rs = [r for r in runs if r["variant"].startswith(prefix)]

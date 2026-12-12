@@ -64,8 +64,10 @@ echo "== stall_loop.rb, in its four write modes, beside the sampler"
 frames="$ex1/frames_640x480.yuyv"
 [ -f "$frames" ] || "$MRUBY" "$ex1/make_frames.rb" 4 > /dev/null
 mkdir -p "$T/logs" "$T/run"
-for mode in trunc rename split none; do
-  case $mode in trunc) name=sd-1 ;; rename) name=ren-1 ;; split) name=split-1 ;; none) name=none-1 ;; esac
+for mode in trunc rename split inplace none; do
+  case $mode in
+    trunc) name=sd-1 ;; rename) name=ren-1 ;; split) name=split-1 ;; inplace) name=inplace-1 ;; none) name=none-1 ;;
+  esac
   echo "$name" >> "$T/logs/plan.txt"
   status=0
   (cd "$T/run" && "$T/sampler" -r "$T/root" -P 4242 -t 0.1 -o "$T/logs/$name.samples.tsv" -- \
@@ -75,7 +77,11 @@ for mode in trunc rename split none; do
   check "stall_loop.rb write=$mode: a line per frame" "$(wc -l < "$T/logs/$name.frames.tsv" | tr -d ' ')" 9
 done
 (cd "$T/run" && "$MRUBY" "$ex1/lowpass_loop.rb" "$frames" 8 > /dev/null)
-for mode in trunc rename split; do
+# A longer file first, so that inplace must cut it to the PNG's length.
+head -c 200000 "$frames" > "$T/run/inplace2.png"
+(cd "$T/run" && "$MRUBY" "$here/stall_loop.rb" source="$frames" frames=8 write=inplace pool=off \
+   out="$T/run/inplace2.png" > /dev/null 2>&1)
+for mode in trunc rename split inplace inplace2; do
   check "write=$mode writes lowpass_loop.rb's PNG of the same frame" \
     "$(cmp -s "$T/run/lowpass.png" "$T/run/$mode.png" && echo same || echo different)" same
 done
@@ -89,8 +95,9 @@ status=0
 "$PYTHON" "$here/analyze.py" "$T/logs" > "$T/analysis.md" 2>&1 || status=$?
 check "analyze.py: exit status" "$status" 0
 check "analyze.py: a row for each run" \
-  "$(awk '/^## Runs/ { s = 1; next } /^## / { s = 0 } s && /^\| (sd|ren|split|none)-1 \|/' "$T/analysis.md" | wc -l | tr -d ' ')" 4
+  "$(awk '/^## Runs/ { s = 1; next } /^## / { s = 0 } s && /^\| (sd|ren|split|inplace|none)-1 \|/' "$T/analysis.md" | wc -l | tr -d ' ')" 5
 check "analyze.py: the split run's calls" "$(grep -c '^| split-1 | [0-9.]*, ' "$T/analysis.md")" 1
+check "analyze.py: the inplace run's calls" "$(grep -c '^| inplace-1 | [0-9.]*, ' "$T/analysis.md")" 1
 status=0
 "$PYTHON" "$here/analyze.py" "$T/logs" --timeline split-1 > "$T/timeline.md" 2>&1 || status=$?
 check "analyze.py --timeline: exit status" "$status" 0

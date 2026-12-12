@@ -16,6 +16,9 @@
 #                   split   colors.encode_png, then File.open(out, "wb"), write
 #                           and close, timed apart: the system calls of
 #                           write_png's fopen, fwrite and fclose
+#                   inplace colors.encode_png, then the file opened without
+#                           O_TRUNC, written over from its start, cut to the
+#                           new length with ftruncate, and closed
 #                   none    colors.encode_png only, and no file
 #   pool=SIZE     GPU.pool_limit: default, off (0), or a size in MiB
 #   ballast=MIB   hold this much memory, written, while it runs (default 0)
@@ -41,6 +44,7 @@
 #   file                    everything after colormap: the write of `write=`
 #   s1 s2 s3 s4             its parts: trunc: write_png; rename: write_png to
 #                           the .tmp file, rename; split: encode, open, write,
+#                           close; inplace: encode, open, write, ftruncate and
 #                           close; none: encode
 #   cpu file_cpu            the CPU time of this thread in the frame, and in
 #                           `file` (empty without /proc)
@@ -73,7 +77,7 @@ count  = opts["frames"].to_i
 path   = opts["out"]
 mode   = opts["write"]
 pace   = opts["pace"].to_f / 1000.0
-raise ArgumentError, "write= is trunc, rename, split or none" unless %w[trunc rename split none].include?(mode)
+raise ArgumentError, "write= is trunc, rename, split, inplace or none" unless %w[trunc rename split inplace none].include?(mode)
 tmp = path + ".tmp"
 
 case opts["pool"]
@@ -133,6 +137,17 @@ count.times do |i|
       tb = now
       bytes = file.write(png)
       tc = now
+      file.close
+      t4 = now
+      parts = [ta - t3, tb - ta, tc - tb, t4 - tc]
+    when "inplace"
+      png = colors.encode_png
+      ta = now
+      file = File.open(path, File::WRONLY | File::CREAT)
+      tb = now
+      bytes = file.write(png)
+      tc = now
+      file.truncate(bytes)
       file.close
       t4 = now
       parts = [ta - t3, tb - ta, tc - tb, t4 - tc]

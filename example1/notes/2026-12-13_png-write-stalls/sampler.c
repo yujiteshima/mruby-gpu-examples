@@ -292,7 +292,7 @@ int main(int argc, char **argv) {
     _exit(127);
   }
 
-  char name[64], rel[128];
+  char name[64], rel[256];
   if (task_name) snprintf(name, sizeof name, "%s", task_name);
   else snprintf(name, sizeof name, "%d", (int)child);
   snprintf(rel, sizeof rel, "%s/task/%s/stat", name, name);
