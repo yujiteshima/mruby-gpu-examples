@@ -1,0 +1,10 @@
+# Checkouts and builds for local work (see build_config.rb)
+/deps/
+/.venv/
+__pycache__/
+
+# What the examples write
+/example1/frames_640x480.yuyv
+/example1/lowpass.png
+/example1/lowpass_numpy.png
+/example1/check_out/
