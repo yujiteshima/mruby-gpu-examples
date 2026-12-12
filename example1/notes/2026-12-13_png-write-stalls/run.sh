@@ -10,10 +10,12 @@
 #   LOGS     where the logs go, on the SD card
 #   TMPD     a directory in tmpfs for the logs while the run goes
 #   DISK     the disk to sample (default mmcblk0)
+#   SETTLE   0: start at once, as the runs of mruby-gpu-runtime#29 did
 #
 # Before the run it calls sync and waits until Dirty + Writeback in
 # /proc/meminfo are below 1 MB (at most 120 s), and then 5 s more, so that no
-# run starts while an earlier one is still writing to the card. While the run
+# run starts while an earlier one is still writing to the card; with
+# SETTLE=0 it does none of this. While the run
 # goes, the loop and the sampler keep their lines in memory, and the files
 # they write at the end go to TMPD; they are moved to LOGS after the run.
 #
@@ -49,16 +51,18 @@ state() {
   return 0
 }
 
-sync
-i=0
-while :; do
-  dw=$(awk '/^(Dirty|Writeback):/ { s += $2 } END { print s + 0 }' /proc/meminfo)
-  if [ "$dw" -lt 1024 ]; then break; fi
-  i=$((i + 1))
-  if [ "$i" -ge 240 ]; then echo "run.sh: Dirty + Writeback still $dw kB after 120 s" >&2; break; fi
-  sleep 0.5
-done
-sleep 5
+if [ "${SETTLE:-1}" != 0 ]; then
+  sync
+  i=0
+  while :; do
+    dw=$(awk '/^(Dirty|Writeback):/ { s += $2 } END { print s + 0 }' /proc/meminfo)
+    if [ "$dw" -lt 1024 ]; then break; fi
+    i=$((i + 1))
+    if [ "$i" -ge 240 ]; then echo "run.sh: Dirty + Writeback still $dw kB after 120 s" >&2; break; fi
+    sleep 0.5
+  done
+  sleep 5
+fi
 
 state > "$TMPD/$name.before"
 status=0

@@ -366,6 +366,50 @@ def steps_table(runs):
             print("| %s | %s |" % (r["name"], " | ".join(cells)))
 
 
+def permutation_p(a, b):
+    """Two-sided exact permutation test of mean(a) - mean(b): the share of
+    the ways to split the runs into groups of len(a) and len(b) whose
+    difference is at least as large."""
+    import itertools
+    pooled = a + b
+    observed = abs(statistics.mean(a) - statistics.mean(b))
+    total = hits = 0
+    for idx in itertools.combinations(range(len(pooled)), len(a)):
+        chosen = set(idx)
+        x = [pooled[i] for i in chosen]
+        y = [pooled[i] for i in range(len(pooled)) if i not in chosen]
+        total += 1
+        if abs(statistics.mean(x) - statistics.mean(y)) >= observed - 1e-12:
+            hits += 1
+    return hits / total
+
+
+def pool_table(runs):
+    """For each way of writing, the runs with the pool on against those with
+    it off: the time lost to frames over the median, and the frames over 100
+    ms, per run, with an exact permutation test of the means."""
+    base = {}
+    for r in runs:
+        m = re.match(r"(.*)-(on|off)$", r["variant"])
+        if m:
+            base.setdefault(m.group(1), {}).setdefault(m.group(2), []).append(r)
+    print("| writing | pool | runs | lost s, each run | mean | frames over 100 ms, each run | mean | "
+          "p (lost s) | p (over 100) |")
+    print("|---|---|---|---|---|---|---|---|---|")
+    for b, arms in base.items():
+        if "on" not in arms or "off" not in arms:
+            continue
+        lost = {k: [r["excess_s"] for r in v] for k, v in arms.items()}
+        slow = {k: [r["over100"] for r in v] for k, v in arms.items()}
+        p_lost = permutation_p(lost["on"], lost["off"])
+        p_slow = permutation_p(slow["on"], slow["off"])
+        for k in ("on", "off"):
+            print("| %s | %s | %d | %s | %.2f | %s | %.1f | %s | %s |" % (
+                b, k, len(arms[k]), ", ".join("%.2f" % v for v in lost[k]), statistics.mean(lost[k]),
+                ", ".join("%d" % v for v in slow[k]), statistics.mean(slow[k]),
+                "%.2f" % p_lost if k == "on" else "", "%.2f" % p_slow if k == "on" else ""))
+
+
 def timeline(r, frame_no, span):
     frames, samples = r["frames"], r["samples"]
     later = frames[1:]
@@ -434,6 +478,10 @@ def main():
     print("## Variants")
     print()
     variant_table(runs)
+    print()
+    print("## The pool on against off")
+    print()
+    pool_table(runs)
     print()
     print("## Slow frames (over %.0f ms)" % a.slow)
     print()

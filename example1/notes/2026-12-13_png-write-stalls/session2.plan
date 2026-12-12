@@ -1,0 +1,12 @@
+# Session 2 of examples#11 on the Raspberry Pi 5: the example as it is, the
+# pool on and off, ABBA twice, 2000 frames a run, one run straight after the
+# other (matrix.sh with SETTLE=0): closer to the runs of
+# mruby-gpu-runtime#29, which found the bursts.
+b-on-1    frames=2000 write=trunc pool=default out=$SD/lowpass.png
+b-off-1   frames=2000 write=trunc pool=off     out=$SD/lowpass.png
+b-off-2   frames=2000 write=trunc pool=off     out=$SD/lowpass.png
+b-on-2    frames=2000 write=trunc pool=default out=$SD/lowpass.png
+b-on-3    frames=2000 write=trunc pool=default out=$SD/lowpass.png
+b-off-3   frames=2000 write=trunc pool=off     out=$SD/lowpass.png
+b-off-4   frames=2000 write=trunc pool=off     out=$SD/lowpass.png
+b-on-4    frames=2000 write=trunc pool=default out=$SD/lowpass.png

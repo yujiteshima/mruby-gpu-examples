@@ -8,7 +8,7 @@
 # in tmpfs. Blank lines and lines that start with # are skipped. The runs go
 # in the order of the file (session1.plan is ABBA).
 #
-# Environment: M, SAMPLER and FRAMES as for run.sh; SD and SHM.
+# Environment: M, SAMPLER, FRAMES and SETTLE as for run.sh; SD and SHM.
 #
 # It writes LOGS/matrix.log as it goes, its pid to LOGS/matrix.pid, and on
 # every exit LOGS/matrix.done (all runs ended with status 0) or
