@@ -48,7 +48,7 @@ if [ -n "$W" ]; then
   echo "== the build in $W"
   for g in "$W"/gems/mruby-gpu-*; do show "$(basename "$g")" git -C "$g" log -1 --format='%h %s'; done
   show mruby git -C "$W/mruby" log -1 --format='%h %d %s'
-  show examples git -C "$W/examples" log -1 --format='%h %s'
+  show examples sh -c "git -C '$W/examples' log -1 --format='%h %s' 2>/dev/null || cat '$W/examples/COMMIT'"
 fi
 echo "== other processes (the busiest)"
 ps -eo pid,user,stat,pcpu,rss,etime,comm --sort=-pcpu | head -15

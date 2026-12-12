@@ -1,0 +1,4 @@
+# Two short runs that try matrix.sh, run.sh, the sampler and the logs on the
+# Raspberry Pi before session1.plan. Not compared.
+smoke-split frames=60 write=split pool=default out=$SD/lowpass.png
+smoke-shm   frames=60 write=trunc pool=off     out=$SHM/lowpass.png
