@@ -51,11 +51,6 @@ count.times do |i|
   rows << [prof.dispatches.size, gpu_us, prof.time_us, prof.waits.size]
   puts "frame %3d: %3d dispatches, %d waits, GPU %9.3f ms, wall %9.3f ms" %
        [i, rows[-1][0], rows[-1][3], gpu_us / 1000.0, prof.time_us / 1000.0]
-
-  # Until mruby-gpu-runtime#24 is fixed, the GC does not know how much
-  # device memory an array holds, so it runs too late and a long loop runs
-  # out of device memory on a Raspberry Pi. Collect after every frame for now.
-  GC.start
 end
 cam.close
 

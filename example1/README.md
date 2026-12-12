@@ -11,7 +11,7 @@ out = (img.fft2 * low.(f.reshape(1, 256), f.reshape(256, 1))).ifft2.real   # dro
 out.colormap.write_png("lowpass.png")
 ```
 
-This is [lowpass.rb](lowpass.rb), and it is the code of the grant application, unchanged. Everything between the camera and the PNG file runs on the GPU, in 42 dispatches.
+This is [lowpass.rb](lowpass.rb), and it is the code of the grant application, unchanged. Everything between the camera and the PNG file runs on the GPU, in 26 dispatches.
 
 | The frame (`make_frames.rb`, frame 0, the central 256 × 256) | `lowpass.png` |
 |---|---|
@@ -118,7 +118,7 @@ python compare.py cam_frame.png --f32 cam_out.f32 --png lowpass.png
 
 ```
 NumPy: min 69.2055, max 174.3822, mean 105.9462
-cam_out.f32 against NumPy: largest difference 4.26e-05, root mean square 8.51e-06 (tolerance 0.01): ok
+cam_out.f32 against NumPy: largest difference 4.43e-05, root mean square 8.56e-06 (tolerance 0.01): ok
 lowpass.png against NumPy and matplotlib: 0 of 65536 pixels differ (allowed: 1% of the pixels, by 1 entry): ok
 compare.py: passed
 ```
@@ -134,9 +134,11 @@ The mruby gems compute in float32 on the GPU, and NumPy's FFT in float64, so the
 
 | Device | Largest difference | Root mean square | PNG pixels one entry away |
 |---|---|---|---|
-| Apple M6, MoltenVK (macOS) | 4.3e-05 | 8.5e-06 | 2 of 65536 on frame 0, none on frame 1 |
+| Apple M6, MoltenVK (macOS) | 4.4e-05 | 8.6e-06 | 2 of 65536 on frame 0, none on frame 1 |
 | lavapipe (LLVM 20.1.2, Ubuntu 24.04, arm64) | 4.2e-05 | 8.6e-06 | none |
-| Raspberry Pi 5, V3D | not measured yet | | |
+| Raspberry Pi 5, V3D, recorded frames | 4.0e-05 | 8.8e-06 | none |
+
+The Raspberry Pi 5 row was measured by the maintainer on 2026-12-12: `lowpass_file.rb` and `lowpass_loop.rb` ran on the Pi, and `compare.py` ran on a Mac on the files they wrote. The PNG of frame 0 also matches the stored reference in every pixel. With a camera it has not been measured yet.
 
 For values near 128, neighbouring float32 numbers are 1.5e-05 apart, so the difference is about three steps of float32. The tolerance is 200 times the measured difference, to leave room for a driver that rounds differently, and still 40 times smaller than one colormap entry (0.4 levels, for a result that spans 100).
 
@@ -154,27 +156,33 @@ MRUBY=$M PYTHON=$PWD/.venv/bin/python example1/check.sh      # the last line is 
 
 ```
 GPU device: Apple M6 (Vulkan)
-frame   0:  42 dispatches, 2 waits, GPU     0.691 ms, wall    46.877 ms
-frame   1:  42 dispatches, 2 waits, GPU     0.666 ms, wall     7.425 ms
+frame   0:  26 dispatches, 2 waits, GPU     0.236 ms, wall    50.003 ms
+frame   1:  26 dispatches, 2 waits, GPU     0.234 ms, wall     7.065 ms
 ...
-frames 1..99: 42 dispatches a frame; GPU median 0.673 ms; wall median 7.349 ms, min 6.795, max 7.958; 136.1 frames/s
+frames 1..99: 26 dispatches a frame; GPU median 0.234 ms; wall median 6.969 ms, min 6.646, max 11.875; 143.5 frames/s
 dispatch time: GPU time from timestamp queries
 ```
 
 | Device | Dispatches | GPU time a frame | Wall time a frame | First frame |
 |---|---|---|---|---|
-| Apple M6, MoltenVK, recorded frames | 42 | 0.67 ms | 6.8 to 8.0 ms (median 7.3) | 47 ms |
-| lavapipe in a container on the same Mac (correctness only) | 42 | 6.6 ms | 15 ms | |
+| Apple M6, MoltenVK, recorded frames | 26 | 0.23 ms | 7.0 ms (6.6 to 11.9) | 50 ms |
+| lavapipe in a container on the same Mac (correctness only) | 26 | 3.3 ms | 10.5 ms (10.0 to 11.1) | 42 ms |
+| Raspberry Pi 5, V3D, recorded frames | 26 | 5.7 ms | 31.7 ms (30.5 to 82.7), 31.5 frames a second | |
 | Raspberry Pi 5, V3D, USB camera | not measured yet | | | |
 
-The 42 dispatches are 1 cast, 1 slice, 17 for `fft2`, 2 reshapes, 1 for the fused mask, 1 multiplication, 17 for `ifft2`, 1 for `real` and 1 for the colormap. They run in two batches: `out.colormap` without limits takes them from the data, which reads `out` back, and `write_png` reads the colours.
+GPU and wall times are medians over the frames after the first, with the smallest and largest wall time in brackets: 99 frames on the Mac and on lavapipe, 59 on the Raspberry Pi. The gems were at the commits mruby-gpu-runtime 22a0055, mruby-gpu-narray f23a588, mruby-gpu-kernel 0ee0e1b, mruby-gpu-camera 96c0e49 and mruby-gpu-image 6539cbe.
+
+The Raspberry Pi 5 row was measured by the maintainer on 2026-12-12, with `lowpass_loop.rb frames_640x480.yuyv 60`. In its last frame the GPU spent 1.53 ms on `fft2`, 1.55 ms on `ifft2`, 1.24 ms on the colormap, 0.53 ms on the cast, 0.33 ms on the multiplication, 0.23 ms on the fused mask, 0.16 ms each on the slice and on `real`, and 0.07 ms on the reshapes; the four transfers (768,000 bytes) took 2.26 ms. Before mruby-gpu-runtime#25 and mruby-gpu-narray#30 and #31 were merged, the same run took 42 dispatches, 88.4 ms of GPU time and 117.2 ms of wall time a frame, 8.5 frames a second.
+
+The 26 dispatches are 1 cast, 1 slice, 9 for `fft2`, 2 reshapes, 1 for the fused mask, 1 multiplication, 9 for `ifft2`, 1 for `real` and 1 for the colormap. They run in two batches: `out.colormap` without limits takes them from the data, which reads `out` back, and `write_png` reads the colours.
 
 Most of the wall time is on the host, not on the GPU: reading `out` back to find the colormap's limits, and encoding the PNG. `out.colormap(vmin: 0, vmax: 255)` would leave one batch, and a program that shows frames instead of saving them would not encode. With a camera, a frame also waits for the camera: `read_gray` returns the newest frame, 33 ms apart at 30 frames a second.
 
-**`GC.start` in the loop.** mruby's GC does not know yet how much device memory an array holds, so it runs too late, and a long loop runs out of device memory on a Raspberry Pi. `lowpass_loop.rb` therefore calls `GC.start` after every frame. This can go when [mruby-gpu-runtime#24](https://github.com/yujiteshima/mruby-gpu-runtime/issues/24) is fixed.
+**No `GC.start` in the loop.** Every frame makes new arrays, and mruby's GC does not know how much device memory an array holds, so a long loop used to run out of device memory on a Raspberry Pi unless it called `GC.start` after every frame. [mruby-gpu-runtime#25](https://github.com/yujiteshima/mruby-gpu-runtime/pull/25) made that unnecessary: the runtime now frees unreachable buffers before device memory runs out. `lowpass_loop.rb` has no `GC.start`, and 3000 frames run on the Mac with a steady time a frame.
 
 ## Verified on
 
 - **macOS**, Apple M6 through MoltenVK, mruby 3.4.0 and 4.0.0: `check.sh` passes, with recorded frames.
 - **Linux arm64**, Mesa lavapipe, mruby 3.4.0 and 4.0.0: `check.sh` passes, with recorded frames. CI runs this on x64 and arm64.
-- **With a camera**: not run yet. The Raspberry Pi 5 is next.
+- **Raspberry Pi 5**, V3D, with recorded frames (the maintainer, 2026-12-12): the result matches NumPy within the tolerance, and the PNG of frame 0 matches the stored reference.
+- **With a camera**: not run yet.
