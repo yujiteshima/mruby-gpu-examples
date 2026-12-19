@@ -102,9 +102,19 @@ On Apple M6 (MoltenVK, mruby 4.0.0, `mruby-gpu-runtime` `c62e7b5`, `mruby-gpu-na
 
 `poc.rb --profile` on the `int` case runs **40 dispatches in 1 wait** (2 casts, 2 slices, 18 `fft2`, 1 `conj`, 1 `mul`, 1 `abs`, 1 `add`, 1 `div`, 9 `ifft2`, 1 `real`, 3 `argmax`), taking **0.380 ms on the GPU** and 8.231 ms wall time (single cold run including pipeline creation; 7 buffer transfers, 1,312,764 bytes).
 
+Cross-device summary (mruby 4.0.0, `mruby-gpu-runtime` `c62e7b5`, `mruby-gpu-narray` `8fd29dd`):
+
+| Device | Worst corr diff vs NumPy | Worst sub-pixel diff vs NumPy (px) | `int` GPU time | `int` cold wall time |
+|---|---|---|---|---|
+| Apple M6, MoltenVK (macOS) | `2.53e-07` (`sub`) | `5.02e-07` (`noisy`) | `0.380 ms` | `8.231 ms` |
+| lavapipe x86_64 (LLVM 20.1.2, 256 bits, Ubuntu 24.04) | `3.15e-07` (`sub`) | `1.05e-06` (`noisy`) | `10.677 ms` | `25.157 ms` |
+| lavapipe arm64 (LLVM 20.1.2, 128 bits, Ubuntu 24.04) | `3.15e-07` (`sub`) | `1.04e-06` (`noisy`) | `14.588 ms` | `34.648 ms` |
+| AMD mini PC | not measured yet | not measured yet | not measured yet | not measured yet |
+| Raspberry Pi 5 (V3D) | not measured yet | not measured yet | not measured yet | not measured yet |
+
 ## Verified on
 
 - **macOS (Apple M6, MoltenVK), mruby 4.0.0:** `check.sh` passes (numbers above).
-- **Linux x86_64 and arm64 (Mesa lavapipe), mruby 3.4.0 and 4.0.0:** run by `.github/workflows/example2.yml` (exact CI measurements to be recorded once this PR's workflow completes).
+- **Linux x86_64 and arm64 (Mesa lavapipe), mruby 3.4.0 and 4.0.0:** `check.sh` passes in `.github/workflows/example2.yml` (all 4 matrix jobs passed).
 - **AMD mini PC:** not measured yet.
 - **Raspberry Pi 5 (V3D):** not measured yet.
