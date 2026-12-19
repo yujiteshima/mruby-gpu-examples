@@ -81,3 +81,66 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           [ "$(tail -n 1 "$RUNNER_TEMP/check.log")" = 'ALL CHECKS PASSED' ]
+
+  example1-c:
+    name: Example 1 in plain C (${{ matrix.cc }}, ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+        cc: [gcc, clang]
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install the toolchain and Mesa lavapipe
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential clang ruby \
+            mesa-vulkan-drivers libvulkan-dev glslang-tools vulkan-tools \
+            python3-venv
+          echo "VK_ICD_FILENAMES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1)" >> "$GITHUB_ENV"
+
+      - name: Show the Vulkan device
+        run: vulkaninfo --summary | grep -E 'deviceName|driverName|apiVersion'
+
+      - name: Install NumPy and matplotlib
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet -r example1/requirements.txt
+          "$RUNNER_TEMP/venv/bin/pip" list | grep -i -E '^(numpy|matplotlib|pillow) '
+
+      - name: Clone the five GPU gems (main)
+        run: |
+          mkdir -p "$RUNNER_TEMP/gems"
+          for name in runtime narray kernel camera image; do
+            repo="mruby-gpu-$name"
+            git clone --quiet --depth 1 --branch main "https://github.com/yujiteshima/$repo.git" "$RUNNER_TEMP/gems/$repo"
+            echo "cloned: $repo $(git -C "$RUNNER_TEMP/gems/$repo" log -1 --format='%h %s')"
+          done
+
+      - name: Build Example 1 in plain C (${{ matrix.cc }})
+        run: |
+          make -C example1/c CC="${{ matrix.cc }}" GEMS="$RUNNER_TEMP/gems" -j"$(nproc)"
+          make -C example1/c CC="${{ matrix.cc }}" GEMS="$RUNNER_TEMP/gems" AOT=0 BUILD=build-noaot -j"$(nproc)"
+          ls -lh example1/c/build/lowpass example1/c/build-noaot/lowpass
+          ldd example1/c/build/lowpass
+
+      - name: Run plain C Example 1 on recorded frames and compare it with NumPy
+        shell: bash
+        run: |
+          BIN="$GITHUB_WORKSPACE/example1/c/build/lowpass" \
+          NOAOT_BIN="$GITHUB_WORKSPACE/example1/c/build-noaot/lowpass" \
+          PYTHON="$RUNNER_TEMP/venv/bin/python" \
+          RUBY=ruby \
+            example1/c/check.sh | tee "$RUNNER_TEMP/check-c.log"
+          {
+            echo "### Example 1 (plain C), ${{ matrix.cc }}, $RUNNER_ARCH"
+            echo '```'
+            grep -E '^(GPU device|fused kernel|setup|frames 1|.* against .*|.* is the luma |AOT and runtime)' "$RUNNER_TEMP/check-c.log"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ "$(tail -n 1 "$RUNNER_TEMP/check-c.log")" = 'ALL CHECKS PASSED' ]
