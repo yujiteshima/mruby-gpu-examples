@@ -4,12 +4,8 @@
 #   git clone --depth 1 --branch 4.0.0 https://github.com/mruby/mruby.git
 #   cd mruby && MRUBY_CONFIG=/path/to/mruby-gpu-examples/example2/build_config.rb rake
 #
-# mruby-gpu-narray is pinned to branch `yujiteshima/argmax-axis-mrbgpu-24`
-# because Example 2 needs:
-#   - mruby-gpu-narray#15 (complex ops, PR #38 `yujiteshima/complex-ops-mrbgpu-23`)
-#   - mruby-gpu-narray#16 (argmax/unravel_index, PR #39 `yujiteshima/argmax-axis-mrbgpu-24`,
-#     which merges PR #38)
-# Switch mruby-gpu-narray back to `branch: 'main'` once PRs #38 and #39 merge.
+# mruby-gpu-runtime and mruby-gpu-narray both track `main` (PRs #38 and #39
+# have merged).
 #
 # To build with your own checkouts, put them in one directory under their
 # repository names (mruby-gpu-runtime, mruby-gpu-narray) and name that
@@ -35,8 +31,7 @@ MRuby::Build.new do |conf|
   local = ENV['MRUBY_GPU_GEMS']
   gems = [
     ['mruby-gpu-runtime', 'main'],
-    # TODO: switch back to 'main' after mruby-gpu-narray#38 and #39 merge.
-    ['mruby-gpu-narray', 'yujiteshima/argmax-axis-mrbgpu-24'],
+    ['mruby-gpu-narray', 'main'],
   ]
   gems.each do |gem, branch|
     dir = local && File.join(File.expand_path(local), gem)

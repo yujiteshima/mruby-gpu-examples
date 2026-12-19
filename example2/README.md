@@ -48,7 +48,7 @@ git clone --depth 1 --branch 4.0.0 https://github.com/mruby/mruby.git
 M=$PWD/mruby/build/host/bin/mruby
 ```
 
-> **Temporary branch pin:** [build_config.rb](build_config.rb) currently pins `mruby-gpu-narray` to `yujiteshima/argmax-axis-mrbgpu-24`, which carries the complex ops ([mruby-gpu-narray#38](https://github.com/yujiteshima/mruby-gpu-narray/pull/38), for `mruby-gpu-narray#15`) and `argmax` / `unravel_index` ([mruby-gpu-narray#39](https://github.com/yujiteshima/mruby-gpu-narray/pull/39), for `mruby-gpu-narray#16`). Switch it back to `branch: 'main'` once both PRs merge.
+Both `mruby-gpu-runtime` and `mruby-gpu-narray` track `main` in [build_config.rb](build_config.rb) ([mruby-gpu-narray#38](https://github.com/yujiteshima/mruby-gpu-narray/pull/38) and [mruby-gpu-narray#39](https://github.com/yujiteshima/mruby-gpu-narray/pull/39) have merged).
 
 To build against local checkouts of the gems, set `MRUBY_GPU_GEMS=/path/to/checkouts`.
 

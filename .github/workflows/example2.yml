@@ -2,8 +2,7 @@
 #
 # Kept in its own workflow file so it does not conflict with ci.yml while the
 # Example 1 pull requests are open. Builds mruby with example2/build_config.rb,
-# which currently pins mruby-gpu-narray to yujiteshima/argmax-axis-mrbgpu-24
-# until mruby-gpu-narray#38 and #39 merge.
+# tracking main for both mruby-gpu-runtime and mruby-gpu-narray.
 name: Example 2 CI
 
 on:
