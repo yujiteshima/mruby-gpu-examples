@@ -184,10 +184,7 @@ Most of the wall time is on the host, not on the GPU: reading `out` back to find
 
 [Spinel](https://github.com/matz/spinel) compiles the same Ruby code ahead of time into native binaries with no VM. [`spinel/`](spinel/) packages Example 1 as a Spinel application with a precompiled AOT kernel table ([`spinel/native/gpu_kernel_aot_table.c`](spinel/native/gpu_kernel_aot_table.c)), so the resulting binaries need neither an mruby VM nor `glslangValidator` at run time. The design is mruby-gpu-runtime's [`docs/spinel.md`](https://github.com/yujiteshima/mruby-gpu-runtime/blob/main/docs/spinel.md).
 
-> **Dependency status:** `mruby-gpu-runtime` and `mruby-gpu-narray` are on `main`, while the Spinel bindings for `kernel`, `image`, and `camera` are pinned in [`spinel/spin.toml`](spinel/spin.toml) to their open PR branches until they merge:
-> - `mruby-gpu-kernel#29`: `yujiteshima/kernel-spinel-mrbgpu-86` (`7f7812c6e30eda4a89a76ce90e80ba1a6473acd2`)
-> - `mruby-gpu-image#15`: `yujiteshima/image-spinel-mrbgpu-87` (`95972d89c1a5f865f7eddae955d4fde2b50e9b8d`)
-> - `mruby-gpu-camera#11`: `yujiteshima/camera-spinel-mrbgpu-90` (`3eeb0fe423ab33e45c4741e47b6a73cb4cfcc371`)
+> **Dependency status:** all five GPU gems (`runtime`, `narray`, `kernel`, `image`, and `camera`) are on `main` in [`spinel/spin.toml`](spinel/spin.toml) (after `mruby-gpu-kernel#29`, `mruby-gpu-image#15`, and `mruby-gpu-camera#11` merged).
 
 ### Files and differences from the mruby scripts
 
