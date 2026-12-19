@@ -6,7 +6,7 @@
 
 ## Examples
 
-1. [A low-pass filter on camera frames with a 2-D FFT](example1/) (`ifft2(fft2(img) * mask).real` in NumPy): runs on recorded frames on macOS and on Mesa lavapipe, and matches NumPy; the runs with a camera are next
+1. [A low-pass filter on camera frames with a 2-D FFT](example1/) (`ifft2(fft2(img) * mask).real` in NumPy): runs on recorded frames on macOS and on Mesa lavapipe, and matches NumPy; also packaged as a [Spinel binary with an AOT kernel table and twin test](example1/README.md#the-spinel-form); the runs with a camera and Spinel Pi 5 measurements are next
 2. Aligning two images with phase-only correlation
 3. Measuring a desk fan's rotation with both a camera and a single-point LiDAR (PONO TSD20)
 

@@ -1,0 +1,27 @@
+# Spinel application package for Example 1 (see mruby-gpu-runtime's
+# docs/spinel.md, sections 8, 10 and 11).
+#
+# Open PR branch pins (switch to main once merged):
+# - mruby-gpu-kernel#29: branch "yujiteshima/kernel-spinel-mrbgpu-86"
+#   (7f7812c6e30eda4a89a76ce90e80ba1a6473acd2)
+# - mruby-gpu-image#15:  branch "yujiteshima/image-spinel-mrbgpu-87"
+#   (95972d89c1a5f865f7eddae955d4fde2b50e9b8d)
+# - mruby-gpu-camera#11: branch "yujiteshima/camera-spinel-mrbgpu-90"
+#   (3eeb0fe423ab33e45c4741e47b6a73cb4cfcc371)
+#
+# mruby-gpu-runtime (c62e7b5ccd6791b2b39c692c642a006ccbb1ccae) and
+# mruby-gpu-narray (213041bc021c80f8816d2f57824660efe2973071) are already on
+# main. kernel#29, image#15 and camera#11 still reference gpu_narray at
+# ref = "yujiteshima/narray-spinel-mrbgpu-79", whose tree is identical to
+# main (213041b). Listing gpu_narray here pins the root resolution to main.
+[package]
+name = "example1_spinel"
+version = "0.1.0"
+sources = ["native/*.c"]
+
+[dependencies]
+gpu_runtime = { git = "https://github.com/yujiteshima/mruby-gpu-runtime" }
+gpu_narray  = { git = "https://github.com/yujiteshima/mruby-gpu-narray" }
+gpu_kernel  = { git = "https://github.com/yujiteshima/mruby-gpu-kernel", ref = "yujiteshima/kernel-spinel-mrbgpu-86" }
+gpu_image   = { git = "https://github.com/yujiteshima/mruby-gpu-image",  ref = "yujiteshima/image-spinel-mrbgpu-87" }
+gpu_camera  = { git = "https://github.com/yujiteshima/mruby-gpu-camera", ref = "yujiteshima/camera-spinel-mrbgpu-90" }

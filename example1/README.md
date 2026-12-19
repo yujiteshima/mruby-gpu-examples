@@ -180,9 +180,71 @@ Most of the wall time is on the host, not on the GPU: reading `out` back to find
 
 **No `GC.start` in the loop.** Every frame makes new arrays, and mruby's GC does not know how much device memory an array holds, so a long loop used to run out of device memory on a Raspberry Pi unless it called `GC.start` after every frame. [mruby-gpu-runtime#25](https://github.com/yujiteshima/mruby-gpu-runtime/pull/25) made that unnecessary: the runtime now frees unreachable buffers before device memory runs out. `lowpass_loop.rb` has no `GC.start`, and 3000 frames run on the Mac with a steady time a frame.
 
+## The Spinel form
+
+[Spinel](https://github.com/matz/spinel) compiles the same Ruby code ahead of time into native binaries with no VM. [`spinel/`](spinel/) packages Example 1 as a Spinel application with a precompiled AOT kernel table ([`spinel/native/gpu_kernel_aot_table.c`](spinel/native/gpu_kernel_aot_table.c)), so the resulting binaries need neither an mruby VM nor `glslangValidator` at run time. The design is mruby-gpu-runtime's [`docs/spinel.md`](https://github.com/yujiteshima/mruby-gpu-runtime/blob/main/docs/spinel.md).
+
+> **Dependency status:** `mruby-gpu-runtime` and `mruby-gpu-narray` are on `main`, while the Spinel bindings for `kernel`, `image`, and `camera` are pinned in [`spinel/spin.toml`](spinel/spin.toml) to their open PR branches until they merge:
+> - `mruby-gpu-kernel#29`: `yujiteshima/kernel-spinel-mrbgpu-86` (`7f7812c6e30eda4a89a76ce90e80ba1a6473acd2`)
+> - `mruby-gpu-image#15`: `yujiteshima/image-spinel-mrbgpu-87` (`95972d89c1a5f865f7eddae955d4fde2b50e9b8d`)
+> - `mruby-gpu-camera#11`: `yujiteshima/camera-spinel-mrbgpu-90` (`3eeb0fe423ab33e45c4741e47b6a73cb4cfcc371`)
+
+### Files and differences from the mruby scripts
+
+| Spinel entry | Ruby code | Differences from the mruby script |
+|---|---|---|
+| [`spinel/bin/lowpass.rb`](spinel/bin/lowpass.rb) | `require`s the packages, then `require_relative "../../lowpass"` | None: runs the six grant lines in [`lowpass.rb`](lowpass.rb) unchanged. |
+| [`spinel/bin/lowpass_file.rb`](spinel/bin/lowpass_file.rb) | `require`s the packages, then `require_relative "../../lowpass_file"` | None: runs [`lowpass_file.rb`](lowpass_file.rb) unchanged. |
+| [`spinel/bin/lowpass_loop.rb`](spinel/bin/lowpass_loop.rb) | Standalone copy of the loop | Adds the three `require` lines and measures frame wall time with `GPU::Camera.now` instead of `GPU.profile`, because `mruby-gpu-runtime`'s Spinel binding does not have `GPU.profile` yet. Per-dispatch GPU times, wait counts, and `prof.table` are omitted. |
+| [`spinel/bin/twin.rb`](spinel/bin/twin.rb) | `require`s the packages, then `require_relative "../../twin"` | None: runs [`twin.rb`](twin.rb) unchanged. |
+
+### AOT kernel table
+
+Example 1 uses one fused kernel (`2:bb`). [`spinel/native/gpu_kernel_aot_table.c`](spinel/native/gpu_kernel_aot_table.c) holds its SPIR-V, compiled with glslang 16.6.0, and [`spinel/gpu_kernel_aot.h`](spinel/gpu_kernel_aot.h) is the copy of `mruby-gpu-kernel`'s `src/core/gpu_kernel_aot.h` required by `spin` (`spin` compiles package C with `-I` of the package root alone).
+
+To regenerate the table after changing a kernel (with an mruby built with `mruby-gpu-kernel` and Ruby 3.3+ for Prism):
+
+```sh
+example1/spinel/make_table.sh /path/to/bin/mruby /path/to/mruby-gpu-kernel
+```
+
+The table overrides the kernel core's weak empty default, so the Spinel binaries run with `GPU_KERNEL_AOT=strict` and no `glslangValidator` on `PATH`.
+
+### Build and twin test
+
+With Spinel (pinned at `4aba5e87db417f0a2dfc85a9422798738163a916`, built with Ruby 3.4+ for Prism):
+
+```sh
+(cd example1/spinel && spin build)
+STRICT_MRUBY=1 MRUBY=$M SPINEL_BIN_DIR=$PWD/example1/spinel/build/bin \
+  PYTHON=$PWD/.venv/bin/python example1/spinel/check_twin.sh
+```
+
+`check_twin.sh` runs both forms on the synthetic frames with the Spinel binaries under `GPU_KERNEL_AOT=strict` and `PATH=/nonexistent GLSLANG=/nonexistent/glslangValidator`, checks that `out.f32`, the PNGs, `last_frame.png`, and `twin.rb` stdout match byte-for-byte with `cmp`/`diff`, and verifies the outputs against NumPy and `reference/frame0_lowpass.png` with `compare.py`. CI runs this on `ubuntu-24.04` (x86_64) and `ubuntu-24.04-arm` (arm64) on Mesa lavapipe, including a second pass with `GPU_CORE_GC_STRESS=1`, and checks `ldd` and binary sizes.
+
+### When to use which form
+
+- **Use the mruby script** while prototyping, debugging, or iterating on the device: you edit a `.rb` file and run it again immediately with no native recompile, and `GPU.profile` is available for per-dispatch GPU timing and Chrome traces.
+- **Use the Spinel binary** when shipping a fixed program: it is a single native executable with no VM and no `glslangValidator` run-time dependency (only the C library, `libm`, and the Vulkan loader `libvulkan`). Changing the Ruby code requires rebuilding (or `spin pack` + `make` on a target such as Raspberry Pi 5 whose system Ruby lacks Prism).
+
+| Metric | mruby script | Spinel binary |
+|---|---|---|
+| Edit-to-run on device | Edit script and run (no rebuild) | Rebuild (`spin build`, or `spin pack` + `make` on Pi 5) |
+| Run-time dependencies | `mruby` binary, `libvulkan`, `glslangValidator` (unless built with `GPU_KERNEL_TABLE` / `GPU_KERNEL_PRECOMPILE`) | Single native binary, `libvulkan` (no VM, no `glslangValidator` with AOT table) |
+| `GPU.profile` | Yes | Not yet |
+| Frame time (Raspberry Pi 5, V3D) | 31.7 ms wall (5.7 ms GPU), recorded frames (see [Timing](#timing)) | not measured yet |
+| Start-up time (Raspberry Pi 5, V3D) | not measured yet | not measured yet |
+| Binary size (Raspberry Pi 5, V3D) | not measured yet | not measured yet |
+| Edit-to-run time (Raspberry Pi 5) | not measured yet | not measured yet |
+| Frame time (Apple M6, MoltenVK) | 7.0 ms wall (0.23 ms GPU), recorded frames (see [Timing](#timing)) | not measured yet |
+| Start-up time (Apple M6, MoltenVK) | not measured yet | not measured yet |
+| Binary size (Apple M6, MoltenVK) | not measured yet | not measured yet |
+| Edit-to-run time (Apple M6) | not measured yet | not measured yet |
+
 ## Verified on
 
 - **macOS**, Apple M6 through MoltenVK, mruby 3.4.0 and 4.0.0: `check.sh` passes, with recorded frames.
 - **Linux arm64**, Mesa lavapipe, mruby 3.4.0 and 4.0.0: `check.sh` passes, with recorded frames. CI runs this on x64 and arm64.
+- **Spinel form (CI, Mesa lavapipe x86_64 and arm64)**: pending CI; Raspberry Pi 5 and Apple M6 measurements are pending.
 - **Raspberry Pi 5**, V3D, with recorded frames (the maintainer, 2026-12-12): the result matches NumPy within the tolerance, and the PNG of frame 0 matches the stored reference.
 - **With a camera**: not run yet.
