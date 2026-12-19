@@ -1,0 +1,16 @@
+# Spinel application package for Example 1 (see mruby-gpu-runtime's
+# docs/spinel.md, sections 8, 10 and 11).
+#
+# All five GPU gems track their main branches (mruby-gpu-kernel#29,
+# mruby-gpu-image#15 and mruby-gpu-camera#11 have merged).
+[package]
+name = "example1_spinel"
+version = "0.1.0"
+sources = ["native/*.c"]
+
+[dependencies]
+gpu_runtime = { git = "https://github.com/yujiteshima/mruby-gpu-runtime" }
+gpu_narray  = { git = "https://github.com/yujiteshima/mruby-gpu-narray" }
+gpu_kernel  = { git = "https://github.com/yujiteshima/mruby-gpu-kernel" }
+gpu_image   = { git = "https://github.com/yujiteshima/mruby-gpu-image" }
+gpu_camera  = { git = "https://github.com/yujiteshima/mruby-gpu-camera" }
