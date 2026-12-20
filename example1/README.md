@@ -192,7 +192,7 @@ Most of the wall time is on the host, not on the GPU: reading `out` back to find
 |---|---|---|
 | [`spinel/bin/lowpass.rb`](spinel/bin/lowpass.rb) | `require`s the packages, then `require_relative "../../lowpass"` | None: runs the six grant lines in [`lowpass.rb`](lowpass.rb) unchanged. |
 | [`spinel/bin/lowpass_file.rb`](spinel/bin/lowpass_file.rb) | `require`s the packages, then `require_relative "../../lowpass_file"` | None: runs [`lowpass_file.rb`](lowpass_file.rb) unchanged. |
-| [`spinel/bin/lowpass_loop.rb`](spinel/bin/lowpass_loop.rb) | Standalone copy of the loop | Adds the three `require` lines and measures frame wall time with `GPU::Camera.now` instead of `GPU.profile`, because `mruby-gpu-runtime`'s Spinel binding does not have `GPU.profile` yet. Per-dispatch GPU times, wait counts, and `prof.table` are omitted. |
+| [`spinel/bin/lowpass_loop.rb`](spinel/bin/lowpass_loop.rb) | `require`s the packages, then `require_relative "../../lowpass_loop"` | None: runs [`lowpass_loop.rb`](lowpass_loop.rb) unchanged, including `GPU.profile` and `prof.table` (source lines are `nil` in Spinel). |
 | [`spinel/bin/twin.rb`](spinel/bin/twin.rb) | `require`s the packages, then `require_relative "../../twin"` | None: runs [`twin.rb`](twin.rb) unchanged. |
 
 ### AOT kernel table
@@ -221,14 +221,14 @@ STRICT_MRUBY=1 MRUBY=$M SPINEL_BIN_DIR=$PWD/example1/spinel/build/bin \
 
 ### When to use which form
 
-- **Use the mruby script** while prototyping, debugging, or iterating on the device: you edit a `.rb` file and run it again immediately with no native recompile, and `GPU.profile` is available for per-dispatch GPU timing and Chrome traces.
+- **Use the mruby script** while prototyping, debugging, or iterating on the device: you edit a `.rb` file and run it again immediately with no native recompile, and `GPU.profile` includes Ruby `file:line` source locations.
 - **Use the Spinel binary** when shipping a fixed program: it is a single native executable with no VM and no `glslangValidator` run-time dependency (only the C library, `libm`, and the Vulkan loader `libvulkan`). Changing the Ruby code requires rebuilding (or `spin pack` + `make` on a target such as Raspberry Pi 5 whose system Ruby lacks Prism).
 
 | Metric | mruby script | Spinel binary |
 |---|---|---|
 | Edit-to-run on device | Edit script and run (no rebuild) | Rebuild (`spin build`, or `spin pack` + `make` on Pi 5) |
 | Run-time dependencies | `mruby` binary, `libvulkan`, `glslangValidator` (unless built with `GPU_KERNEL_TABLE` / `GPU_KERNEL_PRECOMPILE`) | Single native binary, `libvulkan` (no VM, no `glslangValidator` with AOT table) |
-| `GPU.profile` | Yes | Not yet |
+| `GPU.profile` | Yes | Yes (`:source` is `nil`) |
 | Frame time (Raspberry Pi 5, V3D) | 31.7 ms wall (5.7 ms GPU), recorded frames (see [Timing](#timing)) | not measured yet |
 | Start-up time (Raspberry Pi 5, V3D) | not measured yet | not measured yet |
 | Binary size (Raspberry Pi 5, V3D) | not measured yet | not measured yet |
