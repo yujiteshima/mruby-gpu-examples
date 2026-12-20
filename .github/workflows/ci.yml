@@ -81,3 +81,189 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           [ "$(tail -n 1 "$RUNNER_TEMP/check.log")" = 'ALL CHECKS PASSED' ]
+
+
+  # Spinel form of Example 1, and twin test against mruby (built from the same
+  # gem checkouts and the same AOT kernel table), on Mesa lavapipe.
+  #
+  # Open PR branch pins (switch to main once merged):
+  # - mruby-gpu-kernel#29 (yujiteshima/kernel-spinel-mrbgpu-86)
+  # - mruby-gpu-image#15  (yujiteshima/image-spinel-mrbgpu-87)
+  # - mruby-gpu-camera#11 (yujiteshima/camera-spinel-mrbgpu-90)
+  spinel:
+    name: Example 1 Spinel & twin test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    env:
+      MRUBY_VERSION: '4.0.0'
+      SPINEL_COMMIT: 4aba5e87db417f0a2dfc85a9422798738163a916
+      SPINEL_RUBY: '3.4'
+      SPINEL_BUILD: |
+        git clone --quiet https://github.com/matz/spinel.git "$RUNNER_TEMP/spinel-src"
+        cd "$RUNNER_TEMP/spinel-src"
+        git checkout --quiet "$SPINEL_COMMIT"
+        make deps
+        make -j"$(nproc)"
+        make install PREFIX="$RUNNER_TEMP/spinel"
+      GLSLANG_VERSION: '16.6.0'
+      GLSLANG_SHA256: 2c34071f56ecf39d16233294d3739cf43f981fd39080f2fd9dccb782101191ce
+      RUNTIME_COMMIT: 7117a758d9891dfb69577dc6ab3b956aefdc4db5
+      NARRAY_COMMIT: a20a1a7ea9b94257e731a323e037f2ed5e39f2fb
+      KERNEL_COMMIT: 6783b66a81967f392680917ef05d980cb9bf9e32
+      IMAGE_COMMIT: 962475a553d95f68130aca495a1ad9e15b14440d
+      CAMERA_COMMIT: 6608b06f228902255f3fbe949d30990712d6eb1a
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install the toolchain and Mesa lavapipe
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential bison rake curl \
+            mesa-vulkan-drivers libvulkan-dev vulkan-tools \
+            python3-venv
+          echo "VK_ICD_FILENAMES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1)" >> "$GITHUB_ENV"
+          echo "XDG_CACHE_HOME=$RUNNER_TEMP/spin-cache" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/spinel/bin" >> "$GITHUB_PATH"
+
+      - name: Name the Spinel cache
+        id: spinel-key
+        shell: bash
+        run: |
+          build=$(printf 'ruby %s\n%s' "$SPINEL_RUBY" "$SPINEL_BUILD" | sha256sum | cut -c1-16)
+          echo "key=spinel-$SPINEL_COMMIT-$RUNNER_OS-$RUNNER_ARCH-$build" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Spinel
+        id: spinel
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/spinel
+          key: ${{ steps.spinel-key.outputs.key }}
+
+      # Ruby 3.4 provides Prism, needed both to build Spinel and to run
+      # mruby-gpu-kernel's tools/aot/gpu-kernel-aot.
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: ${{ env.SPINEL_RUBY }}
+
+      - name: Build Spinel
+        if: steps.spinel.outputs.cache-hit != 'true'
+        run: bash -e -c "$SPINEL_BUILD"
+
+      - name: Check out the five GPU gems at pinned commits
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/gems"
+          for entry in \
+            "mruby-gpu-runtime:$RUNTIME_COMMIT" \
+            "mruby-gpu-narray:$NARRAY_COMMIT" \
+            "mruby-gpu-kernel:$KERNEL_COMMIT" \
+            "mruby-gpu-image:$IMAGE_COMMIT" \
+            "mruby-gpu-camera:$CAMERA_COMMIT"; do
+            repo="${entry%%:*}"
+            sha="${entry#*:}"
+            git clone --quiet "https://github.com/yujiteshima/$repo.git" "$RUNNER_TEMP/gems/$repo"
+            git -C "$RUNNER_TEMP/gems/$repo" checkout --quiet "$sha"
+            echo "checked out $repo $(git -C "$RUNNER_TEMP/gems/$repo" log -1 --format='%h %s')"
+          done
+
+      - name: Verify gpu_kernel_aot.h copy matches mruby-gpu-kernel
+        run: cmp example1/spinel/gpu_kernel_aot.h "$RUNNER_TEMP/gems/mruby-gpu-kernel/src/core/gpu_kernel_aot.h"
+
+      - name: Install NumPy and matplotlib
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet -r example1/requirements.txt
+
+      - name: Build mruby ${{ env.MRUBY_VERSION }} with the shared gems and AOT table
+        run: |
+          git clone --quiet --depth 1 --branch "$MRUBY_VERSION" https://github.com/mruby/mruby.git "$RUNNER_TEMP/mruby"
+          cd "$RUNNER_TEMP/mruby"
+          MRUBY_GPU_GEMS="$RUNNER_TEMP/gems" \
+          GPU_KERNEL_TABLE="$GITHUB_WORKSPACE/example1/spinel/native/gpu_kernel_aot_table.c" \
+            MRUBY_CONFIG="$GITHUB_WORKSPACE/build_config.rb" rake -j"$(nproc)"
+
+      - name: Verify committed AOT kernel table matches gpu-kernel-aot (x86_64)
+        if: matrix.os == 'ubuntu-24.04'
+        shell: bash
+        run: |
+          url="https://github.com/KhronosGroup/glslang/releases/download/$GLSLANG_VERSION/glslang-$GLSLANG_VERSION-linux-x86_64-release.tar.gz"
+          curl -fsSL "$url" -o "$RUNNER_TEMP/glslang.tar.gz"
+          echo "$GLSLANG_SHA256  $RUNNER_TEMP/glslang.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/glslang"
+          tar -xzf "$RUNNER_TEMP/glslang.tar.gz" -C "$RUNNER_TEMP/glslang"
+          cp example1/spinel/native/gpu_kernel_aot_table.c "$RUNNER_TEMP/table.orig.c"
+          GLSLANG="$RUNNER_TEMP/glslang/bin/glslangValidator" \
+            example1/spinel/make_table.sh "$RUNNER_TEMP/mruby/build/host/bin/mruby" \
+            "$RUNNER_TEMP/gems/mruby-gpu-kernel"
+          diff -u "$RUNNER_TEMP/table.orig.c" example1/spinel/native/gpu_kernel_aot_table.c
+          echo "AOT kernel table matches tools/aot/gpu-kernel-aot (glslang $GLSLANG_VERSION)"
+
+      - name: Build Example 1 Spinel binaries
+        shell: bash
+        run: |
+          spinel --version
+          vulkaninfo --summary | grep -E 'deviceName|driverName|apiVersion'
+          cd example1/spinel
+          spin build
+          spin list
+          for dir in "$XDG_CACHE_HOME"/spin/packages/*/; do
+            [ -d "$dir/.git" ] || continue
+            echo "fetched by spin: $(basename "$dir") $(git -C "$dir" log -1 --format='%h %s')"
+          done
+
+      - name: Check ldd and binary sizes
+        shell: bash
+        run: |
+          mruby_bin="$RUNNER_TEMP/mruby/build/host/bin/mruby"
+          {
+            echo "### Spinel binaries and mruby, $RUNNER_ARCH"
+            echo '```'
+            for bin in lowpass lowpass_file lowpass_loop twin; do
+              path="example1/spinel/build/bin/$bin"
+              size=$(stat -c '%s' "$path")
+              echo "$bin: $size bytes ($(awk "BEGIN { printf \"%.2f MiB\", $size / 1048576 }"))"
+              echo "--- ldd $bin ---"
+              ldd "$path"
+              if ldd "$path" | grep -E 'glslang|libmruby|libruby'; then
+                echo "::error::$bin unexpectedly links glslang or a Ruby VM library"
+                exit 1
+              fi
+            done
+            msize=$(stat -c '%s' "$mruby_bin")
+            echo "mruby: $msize bytes ($(awk "BEGIN { printf \"%.2f MiB\", $msize / 1048576 }"))"
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Run twin test (strict AOT, no glslangValidator)
+        shell: bash
+        run: |
+          STRICT_MRUBY=1 \
+          MRUBY="$RUNNER_TEMP/mruby/build/host/bin/mruby" \
+          SPINEL_BIN_DIR="$GITHUB_WORKSPACE/example1/spinel/build/bin" \
+          PYTHON="$RUNNER_TEMP/venv/bin/python" \
+            example1/spinel/check_twin.sh | tee "$RUNNER_TEMP/twin.log"
+          {
+            echo "### Example 1 twin test, $RUNNER_ARCH"
+            echo '```'
+            grep -E '(identical bytes|against NumPy|against .*frame0_lowpass|ALL CHECKS PASSED)' "$RUNNER_TEMP/twin.log"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ "$(tail -n 1 "$RUNNER_TEMP/twin.log")" = 'ALL CHECKS PASSED' ]
+
+      - name: Run twin test with GPU_CORE_GC_STRESS=1
+        shell: bash
+        env:
+          GPU_CORE_GC_STRESS: '1'
+        run: |
+          STRICT_MRUBY=1 \
+          MRUBY="$RUNNER_TEMP/mruby/build/host/bin/mruby" \
+          SPINEL_BIN_DIR="$GITHUB_WORKSPACE/example1/spinel/build/bin" \
+          PYTHON="$RUNNER_TEMP/venv/bin/python" \
+            example1/spinel/check_twin.sh | tee "$RUNNER_TEMP/twin-stress.log"
+          [ "$(tail -n 1 "$RUNNER_TEMP/twin-stress.log")" = 'ALL CHECKS PASSED' ]
