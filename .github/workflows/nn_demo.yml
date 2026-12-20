@@ -71,6 +71,7 @@ jobs:
       - name: Run nn_demo and compare with NumPy
         shell: bash
         run: |
+          set -o pipefail
           MRUBY="$RUNNER_TEMP/mruby/build/host/bin/mruby" PYTHON="$RUNNER_TEMP/venv/bin/python" \
             nn_demo/check.sh | tee "$RUNNER_TEMP/check.log"
           {
