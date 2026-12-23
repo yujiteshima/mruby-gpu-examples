@@ -149,7 +149,43 @@ Source snapshot: [`results/apple-m6-moltenvk.json`](results/apple-m6-moltenvk.js
 
 ### CI — Mesa lavapipe (`ubuntu-24.04` x86_64 & `ubuntu-24.04-arm` arm64, quick mode, with Spinel)
 
-Measured automatically in `.github/workflows/benchmarks.yml` (JSON + Markdown snapshots uploaded as workflow artifacts and printed in `$GITHUB_STEP_SUMMARY`).
+Measured in `.github/workflows/benchmarks.yml` run `51355037355` (all 4 runtimes verified against NumPy/SciPy, plus `GPU_CORE_GC_STRESS=1` accuracy pass). Source snapshots: [`results/lavapipe-x86_64-mruby4.0.0.json`](results/lavapipe-x86_64-mruby4.0.0.json) and [`results/lavapipe-arm64-mruby4.0.0.json`](results/lavapipe-arm64-mruby4.0.0.json).
+
+#### x86_64 — `llvmpipe (LLVM 20.1.2, 256 bits)` (`Vulkan 1.4.318`, `quick` mode, `n=10`, `warmup=2`)
+
+- **Device Copy Bandwidth**: `28.15 GB/s` (1 MiB x 3, clock=`gpu`)
+- **Spinel**: `spinel 2026.11.29+5712 (4aba5e87db) [gcc 13.3.0 (cc)]`
+- **Binary Sizes & Startup**: `c` 726.4 KiB (27.08 ms), `spinel` 2.86 MiB (35.82 ms), `mruby` 10.57 MiB (28.90 ms), `numpy` (86.14 ms)
+
+| Workload | Dispatches | mruby wall (µs) | mruby GPU (µs) | spinel wall (µs) | spinel GPU (µs) | c wall (µs) | c GPU (µs) | NumPy CPU (µs) | max_abs (all 3) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `fuse_gelu_256_fused` | 1 | 366.9 | 228.5 | 270.3 | 143.4 | 260.5 | 139.4 | 128.3 | 9.54e-07 (OK) |
+| `fuse_gelu_256_unfused` | 17 | 4303.3 | 3881.8 | 4030.0 | 3619.1 | 2942.0 | 2638.6 | 128.3 | 4.77e-07 (OK) |
+| `fft2_lowpass` | 20 | 4337.9 | 3969.8 | 4251.7 | 3863.2 | 3692.9 | 3381.0 | 2990.7 | 1.79e-07 (OK) |
+| `matmul_256` | 1 | 15086.2 | 14932.6 | 15079.1 | 14929.0 | 15210.3 | 15077.1 | 190.0 | 1.91e-05 (OK) |
+| `sort_16384` | 22 | 6175.1 | 5816.5 | 5656.3 | 5310.5 | 6136.8 | 5779.5 | 1002.8 | 0.00e+00 (OK) |
+| `cumsum_65536` | 3 | 2182.4 | 2040.6 | 2126.7 | 2001.1 | 2144.2 | 2008.6 | 219.2 | 3.66e-04 (OK) |
+| `histogram_65536` | 1 | 685.2 | 552.9 | 681.9 | 548.2 | 1004.9 | 867.8 | 501.6 | 0.00e+00 (OK) |
+| `gaussian_256` | 2 | 432.9 | 314.4 | 476.0 | 349.2 | 458.0 | 338.8 | 948.7 | 1.19e-07 (OK) |
+
+#### arm64 — `llvmpipe (LLVM 20.1.2, 128 bits)` (`Vulkan 1.4.318`, `quick` mode, `n=10`, `warmup=2`)
+
+- **Device Copy Bandwidth**: `21.07 GB/s` (1 MiB x 3, clock=`gpu`)
+- **Spinel**: `spinel 2026.11.29+5712 (4aba5e87db) [gcc 13.3.0 (cc)]`
+- **Binary Sizes & Startup**: `c` 759.1 KiB (26.50 ms), `spinel` 2.77 MiB (26.89 ms), `mruby` 10.56 MiB (28.85 ms), `numpy` (95.77 ms)
+
+| Workload | Dispatches | mruby wall (µs) | mruby GPU (µs) | spinel wall (µs) | spinel GPU (µs) | c wall (µs) | c GPU (µs) | NumPy CPU (µs) | max_abs (all 3) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `fuse_gelu_256_fused` | 1 | 562.5 | 405.9 | 484.0 | 346.3 | 465.8 | 340.2 | 299.5 | 9.54e-07 (OK) |
+| `fuse_gelu_256_unfused` | 17 | 4865.4 | 4363.5 | 4808.2 | 4294.8 | 3638.5 | 3259.1 | 299.5 | 4.77e-07 (OK) |
+| `fft2_lowpass` | 20 | 5943.9 | 5485.5 | 6107.2 | 5665.2 | 5535.5 | 5143.9 | 2755.2 | 2.38e-07 (OK) |
+| `matmul_256` | 1 | 10428.4 | 10228.9 | 10342.8 | 10124.3 | 10252.6 | 10102.9 | 275.4 | 1.91e-05 (OK) |
+| `sort_16384` | 22 | 6811.7 | 6388.3 | 6967.8 | 6566.3 | 6816.3 | 6445.0 | 728.0 | 0.00e+00 (OK) |
+| `cumsum_65536` | 3 | 1587.0 | 1443.4 | 1529.8 | 1385.4 | 1480.3 | 1371.0 | 140.3 | 3.66e-04 (OK) |
+| `histogram_65536` | 1 | 788.4 | 657.0 | 778.6 | 652.6 | 1346.6 | 1232.3 | 562.7 | 0.00e+00 (OK) |
+| `gaussian_256` | 2 | 520.9 | 389.2 | 495.5 | 377.8 | 770.8 | 646.1 | 1012.7 | 1.19e-07 (OK) |
+
+Note: the unstripped `mruby` Linux binary is ~10.6 MiB (default debug symbols from `rake`), whereas `spinel` is 2.77–2.86 MiB and plain C is 726–759 KiB.
 
 ### Other Devices (Not Yet Measured)
 
