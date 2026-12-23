@@ -1,0 +1,79 @@
+# CI for Example 2 (phase-only correlation), on Mesa lavapipe.
+#
+# Kept in its own workflow file so it does not conflict with ci.yml while the
+# Example 1 pull requests are open. Builds mruby with example2/build_config.rb,
+# tracking main for both mruby-gpu-runtime and mruby-gpu-narray.
+name: Example 2 CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  example2:
+    name: Example 2 (mruby ${{ matrix.mruby }}, ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+        mruby: ['3.4.0', '4.0.0']
+    env:
+      MRUBY_VERSION: ${{ matrix.mruby }}
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install the toolchain and Mesa lavapipe
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential bison ruby rake \
+            mesa-vulkan-drivers libvulkan-dev vulkan-tools \
+            python3-venv
+          # GitHub-hosted runners have no GPU, so Vulkan runs on lavapipe, Mesa's CPU
+          # implementation. Its ICD file is lvp_icd.x86_64.json on x64 and
+          # lvp_icd.json on arm64.
+          echo "VK_ICD_FILENAMES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1)" >> "$GITHUB_ENV"
+
+      - name: Show the Vulkan device
+        run: vulkaninfo --summary | grep -E 'deviceName|driverName|apiVersion'
+
+      - name: Install NumPy
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet -r example2/requirements.txt
+          "$RUNNER_TEMP/venv/bin/pip" list | grep -i -E '^numpy '
+
+      - name: Build mruby ${{ matrix.mruby }}
+        run: |
+          git clone --quiet --depth 1 --branch "$MRUBY_VERSION" https://github.com/mruby/mruby.git "$RUNNER_TEMP/mruby"
+          cd "$RUNNER_TEMP/mruby"
+          MRUBY_CONFIG="$GITHUB_WORKSPACE/example2/build_config.rb" rake -j"$(nproc)"
+          for dir in build/repos/host/*/; do
+            [ -d "$dir/.git" ] || continue
+            echo "fetched by mruby: $(basename "$dir") $(git -C "$dir" log -1 --format='%h %s')"
+          done
+
+      - name: Run Example 2 and compare it with NumPy
+        shell: bash
+        run: |
+          MRUBY="$RUNNER_TEMP/mruby/build/host/bin/mruby" PYTHON="$RUNNER_TEMP/venv/bin/python" \
+            example2/check.sh | tee "$RUNNER_TEMP/check.log"
+          {
+            echo "### Example 2, mruby $MRUBY_VERSION, $RUNNER_ARCH"
+            echo '```'
+            grep -E '^(== Case:|GPU device:|peak index:|integer shift:|subpixel shift|correlation map|against ground truth|profile:|compare\.py:|ALL CHECKS PASSED)' "$RUNNER_TEMP/check.log"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ "$(tail -n 1 "$RUNNER_TEMP/check.log")" = 'ALL CHECKS PASSED' ]
