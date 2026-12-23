@@ -1,0 +1,139 @@
+# Standalone CI for benchmarks/ (mruby, Spinel AOT, plain C, NumPy/SciPy), on Mesa lavapipe.
+#
+# Kept in its own workflow file so it does not conflict with ci.yml or other
+# example pull requests. Matches the Spinel build/cache recipe in
+# mruby-gpu-runtime's .github/workflows/ci.yml.
+name: Benchmarks CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - 'benchmarks/**'
+      - '.github/workflows/benchmarks.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SPINEL_COMMIT: 4aba5e87db417f0a2dfc85a9422798738163a916
+  SPINEL_RUBY: '3.4'
+  SPINEL_BUILD: |
+    git clone --quiet https://github.com/matz/spinel.git "$RUNNER_TEMP/spinel-src"
+    cd "$RUNNER_TEMP/spinel-src"
+    git checkout --quiet "$SPINEL_COMMIT"
+    make deps
+    make -j"$(nproc)"
+    make install PREFIX="$RUNNER_TEMP/spinel"
+
+jobs:
+  benchmarks:
+    name: Benchmarks (mruby ${{ matrix.mruby }}, ${{ matrix.os }}${{ matrix.label }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            mruby: '4.0.0'
+            spinel: true
+            label: ', with Spinel'
+          - os: ubuntu-24.04-arm
+            mruby: '4.0.0'
+            spinel: true
+            label: ', with Spinel'
+          - os: ubuntu-24.04
+            mruby: '3.4.0'
+            spinel: false
+            label: ''
+    env:
+      MRUBY_VERSION: ${{ matrix.mruby }}
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install toolchain, glslangValidator, and Mesa lavapipe
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential bison ruby rake \
+            mesa-vulkan-drivers libvulkan-dev vulkan-tools \
+            glslang-tools \
+            python3-venv
+          echo "VK_ICD_FILENAMES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1)" >> "$GITHUB_ENV"
+          echo "XDG_CACHE_HOME=$RUNNER_TEMP/spin-cache" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/spinel/bin" >> "$GITHUB_PATH"
+
+      - name: Show Vulkan device and glslangValidator
+        run: |
+          vulkaninfo --summary | grep -E 'deviceName|driverName|apiVersion'
+          glslangValidator --version | head -n 2
+
+      - name: Install NumPy and SciPy
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet -r benchmarks/requirements.txt
+          "$RUNNER_TEMP/venv/bin/pip" list | grep -i -E '^(numpy|scipy) '
+
+      - name: Name the Spinel cache
+        id: spinel-key
+        if: matrix.spinel
+        shell: bash
+        run: |
+          build=$(printf 'ruby %s\n%s' "$SPINEL_RUBY" "$SPINEL_BUILD" | sha256sum | cut -c1-16)
+          echo "key=spinel-$SPINEL_COMMIT-$RUNNER_OS-$RUNNER_ARCH-$build" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Spinel
+        id: spinel
+        if: matrix.spinel
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/spinel
+          key: ${{ steps.spinel-key.outputs.key }}
+
+      - uses: ruby/setup-ruby@v1
+        if: matrix.spinel && steps.spinel.outputs.cache-hit != 'true'
+        with:
+          ruby-version: ${{ env.SPINEL_RUBY }}
+
+      - name: Build Spinel
+        if: matrix.spinel && steps.spinel.outputs.cache-hit != 'true'
+        run: bash -e -c "$SPINEL_BUILD"
+
+      - name: Run benchmark suite (--quick --gc-stress)
+        shell: bash
+        run: |
+          set -o pipefail
+          EXTRA_ARGS=()
+          if [ "${{ matrix.spinel }}" != "true" ]; then
+            EXTRA_ARGS+=(--skip-spinel)
+          else
+            spinel --version
+          fi
+          HOST_LABEL="lavapipe-${RUNNER_ARCH}-mruby${MRUBY_VERSION}"
+          JSON_PATH="$RUNNER_TEMP/bench-${RUNNER_ARCH}-mruby${MRUBY_VERSION}.json"
+          MD_PATH="$RUNNER_TEMP/bench-${RUNNER_ARCH}-mruby${MRUBY_VERSION}.md"
+          PYTHON="$RUNNER_TEMP/venv/bin/python" \
+          MRUBY_VERSION="$MRUBY_VERSION" \
+            benchmarks/run.sh --quick --gc-stress \
+              --host-label "$HOST_LABEL" \
+              --json "$JSON_PATH" \
+              --md "$MD_PATH" \
+              "${EXTRA_ARGS[@]}" | tee "$RUNNER_TEMP/bench.log"
+          cat "$MD_PATH" >> "$GITHUB_STEP_SUMMARY"
+          [ "$(tail -n 1 "$RUNNER_TEMP/bench.log")" = 'ALL BENCHMARKS PASSED' ]
+
+      - name: Upload benchmark snapshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench-${{ matrix.os }}-mruby${{ matrix.mruby }}
+          path: |
+            ${{ runner.temp }}/bench-*.json
+            ${{ runner.temp }}/bench-*.md
