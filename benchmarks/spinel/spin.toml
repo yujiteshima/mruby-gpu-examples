@@ -1,0 +1,14 @@
+# Spinel application package for the cross-runtime GPU benchmark suite.
+#
+# When invoked through benchmarks/run.sh, a staged copy in
+# benchmarks/.build/spinel-app/ rewrites these dependencies to path dependencies
+# pointing at the exact same gem checkouts used by mruby and plain C.
+[package]
+name = "bench_spinel"
+version = "0.1.0"
+
+[dependencies]
+gpu_runtime = { git = "https://github.com/yujiteshima/mruby-gpu-runtime" }
+gpu_narray  = { git = "https://github.com/yujiteshima/mruby-gpu-narray" }
+gpu_kernel  = { git = "https://github.com/yujiteshima/mruby-gpu-kernel" }
+gpu_image   = { git = "https://github.com/yujiteshima/mruby-gpu-image" }
