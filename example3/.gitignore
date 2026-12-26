@@ -1,0 +1,10 @@
+# Synthetic recordings and results
+/fixtures/
+/out/
+*.npy
+
+# Written by mruby next to build_config.rb
+/build_config.rb.lock
+
+# Python cache
+__pycache__/
