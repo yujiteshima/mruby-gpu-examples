@@ -156,7 +156,7 @@ They do not model a rolling shutter, automatic exposure, pitched blades, the wid
 | **Camera against LiDAR** | **0.25 Hz and 5.0 rpm** |
 | Each sensor against the truth | 1.0 rpm |
 | Lag against the truth | 5 ms |
-| A fan that is too fast | the camera and the LiDAR do agree on a wrong speed, and the script refuses it |
+| A fan that is too fast | the camera and the LiDAR do agree on a wrong speed, the script refuses it, and the LiDAR alone is within 5 rpm of the truth |
 | Frames, distances, out of range, skipped bytes | exact |
 
 ## Measured results
@@ -173,13 +173,13 @@ With `mruby-gpu-runtime` `5ce773c`, `mruby-gpu-narray` `3713ee7`, `mruby-gpu-cam
 
 mruby 3.4.0 gives the same numbers. In a sweep with the settings of `noisy_270rpm` over 45 speeds, 40 to 280 rpm at 30 fps and 40 to 569 rpm at 60 fps, all 45 were accepted. The two sensors were at most 0.009 Hz apart, and each at most 0.3 rpm from the truth.
 
-Against NumPy, the worst over all cases, and the times of `clean_180rpm` with `--profile` (Apple M6: the fastest of 33 runs, on a machine that was busy with other work; lavapipe: one run):
+Against NumPy, the worst over all cases, and the times with `--profile`. Every recording is the same amount of work. The times are the fastest of 33 runs on the Apple M6, which was busy with other work, and the fastest of four in one CI run on lavapipe:
 
 | Device | Spectra | Peaks | Lag | Reading 360 frames | Spectra and peaks |
 |---|---|---|---|---|---|
 | Apple M6, MoltenVK (macOS) | 7.8e-06 | 2.3e-07 Hz | 7.9e-06 ms | 720 dispatches, 3.0 ms GPU, 93 ms wall | 44 dispatches, 0.12 ms GPU, 13 ms wall |
-| lavapipe x86_64 | not measured yet | not measured yet | not measured yet | not measured yet | not measured yet |
-| lavapipe arm64 | not measured yet | not measured yet | not measured yet | not measured yet | not measured yet |
+| lavapipe x86_64 (CI) | 7.9e-06 | 2.2e-07 Hz | 8.1e-06 ms | 720 dispatches, 32 ms GPU, 90 ms wall | 44 dispatches, 5.3 ms GPU, 36 ms wall |
+| lavapipe arm64 (CI) | 7.8e-06 | 2.3e-07 Hz | 7.9e-06 ms | 720 dispatches, 47 ms GPU, 138 ms wall | 44 dispatches, 7.6 ms GPU, 45 ms wall |
 | Raspberry Pi 5 (V3D) | not measured yet | not measured yet | not measured yet | not measured yet | not measured yet |
 
 Wall times include building the GPU pipelines. The values of both series are the same as NumPy's, at the same times to a nanosecond.
@@ -247,6 +247,6 @@ What was done instead, without hardware: the live mode ran on macOS against the 
 
 Synthetic recordings only:
 
-- **macOS (Apple M6, MoltenVK), mruby 3.4.0 and 4.0.0:** `check.sh` passes (numbers above).
-- **Linux x86_64 and arm64 (Mesa lavapipe), mruby 3.4.0 and 4.0.0:** not measured yet.
+- **macOS (Apple M6, MoltenVK), mruby 3.4.0 and 4.0.0:** `check.sh` passes, all 143 checks (numbers above).
+- **Linux x86_64 and arm64 (Mesa lavapipe), mruby 3.4.0 and 4.0.0:** `check.sh` passes in CI, all 143 checks, with the same speeds.
 - **Raspberry Pi 5 (V3D):** not measured yet.
